@@ -1,0 +1,15 @@
+erDiagram
+    SUBSCRIPTIONS ||--o{ VISITS : "има"
+    SUBSCRIPTIONS {
+        int id PK "AUTO_INCREMENT"
+        varchar member_name "NOT NULL"
+        enum plan_type "MONTHLY | QUARTERLY | YEARLY"
+        decimal price "NOT NULL, > 0"
+        int remaining_visits "NOT NULL, >= 0"
+        boolean active "NOT NULL"
+    }
+    VISITS {
+        int id PK "AUTO_INCREMENT"
+        int subscription_id FK
+        timestamp visited_at "DEFAULT CURRENT_TIMESTAMP"
+    }

@@ -1,0 +1,16 @@
+# Build
+target/
+*.class
+
+# Портативни инструменти и база данни (не се качват в GitHub — твърде големи)
+tools/
+*.log
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
