@@ -146,16 +146,40 @@ public class SubscriptionRepository {
      * Брой посещения по ден (YYYY-MM-DD) — за LineChart диаграмата.
      */
     public Map<LocalDate, Long> visitsPerDay() throws SQLException {
-        String sql = "SELECT DATE(visited_at) AS day, COUNT(*) AS cnt FROM visits GROUP BY day ORDER BY day";
+        return visitsPerDay(LocalDate.now().minusDays(29));
+    }
+
+    /**
+     * Брой посещения по ден след (и включително) подадената дата.
+     */
+    public Map<LocalDate, Long> visitsPerDay(LocalDate from) throws SQLException {
+        String sql = "SELECT DATE(visited_at) AS day, COUNT(*) AS cnt FROM visits "
+                   + "WHERE visited_at >= ? GROUP BY day ORDER BY day";
         Map<LocalDate, Long> result = new LinkedHashMap<>();
         try (Connection conn = databaseManager.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) {
-                result.put(rs.getDate("day").toLocalDate(), rs.getLong("cnt"));
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setDate(1, java.sql.Date.valueOf(from));
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    result.put(rs.getDate("day").toLocalDate(), rs.getLong("cnt"));
+                }
             }
         }
         return result;
+    }
+
+    /**
+     * Брой посещения на конкретна дата (за KPI делти).
+     */
+    public long countVisitsOn(LocalDate date) throws SQLException {
+        try (Connection conn = databaseManager.getConnection();
+             PreparedStatement ps = conn.prepareStatement(
+                     "SELECT COUNT(*) FROM visits WHERE DATE(visited_at) = ?")) {
+            ps.setDate(1, java.sql.Date.valueOf(date));
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getLong(1) : 0;
+            }
+        }
     }
 
     /** Брой активни абонаменти. */

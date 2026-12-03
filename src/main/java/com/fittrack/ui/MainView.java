@@ -89,6 +89,8 @@ public class MainView {
     private final Map<String, javafx.scene.Node> views = new HashMap<>();
     private final Map<String, HBox> navItems = new HashMap<>();
     private String currentView = "Абонаменти";
+    private TextField searchField;
+    private int rangeDays = 30;
 
     private static final String[] PIE_COLORS = {"#22C55E", "#38BDF8", "#F59E0B"};
     private static final Map<String, String> NAV_ICONS = Map.of(
@@ -129,6 +131,26 @@ public class MainView {
         views.put("Настройки", buildSettingsView());
         contentStack.getChildren().addAll(views.values());
         showView("Абонаменти");
+
+        // клавиатурни шорткåти
+        root.setOnKeyPressed(e -> {
+            if (e.isControlDown() && e.getCode() == javafx.scene.input.KeyCode.N) {
+                showAddDialog();
+                e.consume();
+            } else if (e.isControlDown() && e.getCode() == javafx.scene.input.KeyCode.F) {
+                if (searchField != null) {
+                    searchField.requestFocus();
+                    searchField.selectAll();
+                }
+                e.consume();
+            } else if (e.getCode() == javafx.scene.input.KeyCode.ENTER && "Абонаменти".equals(currentView)) {
+                onVisit();
+                e.consume();
+            } else if (e.getCode() == javafx.scene.input.KeyCode.DELETE && "Абонаменти".equals(currentView)) {
+                onDelete();
+                e.consume();
+            }
+        });
     }
 
     private void showView(String name) {
@@ -182,11 +204,12 @@ public class MainView {
         brand.setAlignment(Pos.CENTER_LEFT);
 
         TextField search = new TextField();
-        search.setPromptText("Търси клиент...");
+        search.setPromptText("Търси клиент...  (Ctrl+F)");
         search.getStyleClass().add("search-bar");
         search.textProperty().addListener((obs, old, val) -> applyFilter(val));
         HBox.setHgrow(search, Priority.ALWAYS);
         search.setMaxWidth(420);
+        this.searchField = search;
 
         Label bell = new Label("●");
         bell.getStyleClass().add("header-icon");
@@ -261,9 +284,15 @@ public class MainView {
         Label subtitle = new Label("Ето преглед на залата днес");
         subtitle.getStyleClass().add("subtitle");
         VBox greetingBox = new VBox(2, greeting, subtitle);
-        Label rangePill = new Label("Последни 30 дни ▾");
-        rangePill.getStyleClass().add("range-pill");
-        HBox greetingRow = new HBox(20, greetingBox, new Region(), rangePill);
+        ComboBox<String> rangeBox = new ComboBox<>(FXCollections.observableArrayList("Последни 7 дни", "Последни 30 дни", "Последни 90 дни"));
+        rangeBox.getSelectionModel().select(1);
+        rangeBox.getStyleClass().add("range-pill");
+        rangeBox.setOnAction(e -> {
+            String sel = rangeBox.getValue();
+            rangeDays = sel.contains("7") ? 7 : sel.contains("90") ? 90 : 30;
+            refreshCharts();
+        });
+        HBox greetingRow = new HBox(20, greetingBox, new Region(), rangeBox);
         HBox.setHgrow(greetingRow.getChildren().get(1), Priority.ALWAYS);
         greetingRow.setAlignment(Pos.CENTER_LEFT);
 
@@ -281,8 +310,9 @@ public class MainView {
 
         VBox bottomPanel = new VBox(8);
         bottomPanel.getStyleClass().add("panel");
-        Label bottomTitle = new Label("Посещения през последните 30 дни");
+        Label bottomTitle = new Label("Посещения през последните " + rangeDays + " дни");
         bottomTitle.getStyleClass().add("panel-title");
+        this.bottomTitle = bottomTitle;
         monthLine.setPrefHeight(190);
         monthLine.setLegendVisible(false);
         bottomPanel.getChildren().addAll(bottomTitle, monthLine);
@@ -561,6 +591,7 @@ public class MainView {
     }
 
     private Label visitsCountLabel;
+    private Label bottomTitle;
 
     private void refreshVisits() {
         List<VisitRecord> visits = service.findAllVisits();
@@ -723,10 +754,13 @@ public class MainView {
             double revenue = repository.sumActiveRevenue();
             long expiring = repository.countExpiringSoon(3);
 
+            long yesterday = repository.countVisitsOn(LocalDate.now().minusDays(1));
+            long delta = today - yesterday;
+
             activeCountVal.setText(String.valueOf(active));
             activeCountBadge.setText(total > 0 ? Math.round(active * 100.0 / total) + "% от всички" : "—");
             visitsTodayVal.setText(String.valueOf(today));
-            visitsTodayBadge.setText("днес");
+            visitsTodayBadge.setText((delta >= 0 ? "+" : "") + delta + " спрямо вчера");
             revenueVal.setText(String.format("%,.0f лв.", revenue).replace(',', ' '));
             revenueBadge.setText("активни");
             expiringVal.setText(String.valueOf(expiring));
@@ -757,9 +791,12 @@ public class MainView {
             weekBar.getData().add(weekSeries);
 
             monthLine.getData().clear();
+            if (bottomTitle != null) {
+                bottomTitle.setText("Посещения през последните " + rangeDays + " дни");
+            }
             XYChart.Series<String, Number> lineSeries = new XYChart.Series<>();
             DateTimeFormatter dayFmt = DateTimeFormatter.ofPattern("dd.MM");
-            repository.visitsPerDay().forEach((day, count) ->
+            repository.visitsPerDay(LocalDate.now().minusDays(rangeDays - 1L)).forEach((day, count) ->
                     lineSeries.getData().add(new XYChart.Data<>(day.format(dayFmt), count)));
             monthLine.getData().add(lineSeries);
 
@@ -821,6 +858,7 @@ public class MainView {
 
         SubscriptionForm form = new SubscriptionForm(null);
         dialog.getDialogPane().setContent(form.grid);
+        hookValidation(dialog, form);
 
         dialog.setResultConverter(btn -> {
             if (btn == ButtonType.OK) {
@@ -841,6 +879,17 @@ public class MainView {
         }
     }
 
+    /** Блокира OK при невалидни полета и показва inline грешки. */
+    private void hookValidation(Dialog<?> dialog, SubscriptionForm form) {
+        javafx.scene.control.Button okBtn =
+                (javafx.scene.control.Button) dialog.getDialogPane().lookupButton(ButtonType.OK);
+        okBtn.addEventFilter(javafx.event.ActionEvent.ACTION, e -> {
+            if (!form.validate()) {
+                e.consume();
+            }
+        });
+    }
+
     private void showEditDialog(Subscription sub) {
         Dialog<Subscription> dialog = new Dialog<>();
         dialog.setTitle("Редактирай абонамент №" + sub.getId());
@@ -850,6 +899,7 @@ public class MainView {
 
         SubscriptionForm form = new SubscriptionForm(sub);
         dialog.getDialogPane().setContent(form.grid);
+        hookValidation(dialog, form);
 
         dialog.setResultConverter(btn -> {
             if (btn == ButtonType.OK) {
@@ -870,13 +920,16 @@ public class MainView {
         }
     }
 
-    /** Форма за създаване/редакция на абонамент. */
+    /** Форма за създаване/редакция на абонамент с inline валидация. */
     private static class SubscriptionForm {
         final GridPane grid = new GridPane();
         final TextField nameField = new TextField();
         final ComboBox<PlanType> planBox = new ComboBox<>(FXCollections.observableArrayList(PlanType.values()));
         final TextField priceField = new TextField();
         final Spinner<Integer> visitsSpinner = new Spinner<>(new SpinnerValueFactory.IntegerSpinnerValueFactory(0, 1000, 12));
+        final Label errName = new Label();
+        final Label errPlan = new Label();
+        final Label errPrice = new Label();
 
         SubscriptionForm(Subscription sub) {
             nameField.setPromptText("Име на клиента");
@@ -884,6 +937,9 @@ public class MainView {
             planBox.setMaxWidth(Double.MAX_VALUE);
             priceField.setPromptText("Цена (лв.)");
             visitsSpinner.setEditable(true);
+            for (Label err : new Label[]{errName, errPlan, errPrice}) {
+                err.getStyleClass().add("field-error");
+            }
             if (sub != null) {
                 nameField.setText(sub.getMemberName());
                 planBox.setValue(sub.getPlanType());
@@ -891,22 +947,55 @@ public class MainView {
                 visitsSpinner.getValueFactory().setValue(sub.getRemainingVisits());
             }
             grid.setHgap(10);
-            grid.setVgap(10);
+            grid.setVgap(4);
             grid.setPadding(new Insets(16));
             grid.add(new Label("Клиент"), 0, 0);
             grid.add(nameField, 1, 0);
-            grid.add(new Label("План"), 0, 1);
-            grid.add(planBox, 1, 1);
-            grid.add(new Label("Цена"), 0, 2);
-            grid.add(priceField, 1, 2);
+            grid.add(errName, 1, 1);
+            grid.add(new Label("План"), 0, 2);
+            grid.add(planBox, 1, 2);
+            grid.add(errPlan, 1, 3);
+            grid.add(new Label("Цена"), 0, 4);
+            grid.add(priceField, 1, 4);
+            grid.add(errPrice, 1, 5);
             if (sub == null) {
-                grid.add(new Label("Посещения"), 0, 3);
-                grid.add(visitsSpinner, 1, 3);
+                grid.add(new Label("Посещения"), 0, 6);
+                grid.add(visitsSpinner, 1, 6);
             }
         }
 
         double price() {
             return Double.parseDouble(priceField.getText().trim().replace(',', '.'));
+        }
+
+        /** Валидация с inline съобщения; връща true при успех. */
+        boolean validate() {
+            boolean ok = true;
+            if (nameField.getText() == null || nameField.getText().isBlank()) {
+                errName.setText("Името е задължително");
+                ok = false;
+            } else {
+                errName.setText("");
+            }
+            if (planBox.getValue() == null) {
+                errPlan.setText("Избери план");
+                ok = false;
+            } else {
+                errPlan.setText("");
+            }
+            try {
+                double p = price();
+                if (p <= 0) {
+                    errPrice.setText("Цената трябва да е > 0");
+                    ok = false;
+                } else {
+                    errPrice.setText("");
+                }
+            } catch (NumberFormatException ex) {
+                errPrice.setText("Невалидно число");
+                ok = false;
+            }
+            return ok;
         }
     }
 
