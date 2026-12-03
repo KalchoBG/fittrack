@@ -219,6 +219,83 @@ public class SubscriptionRepository {
         return result;
     }
 
+    /**
+     * Обновява име, план и цена на съществуващ абонамент.
+     */
+    public boolean update(Subscription sub) throws SQLException {
+        String sql = "UPDATE subscriptions SET member_name = ?, plan_type = ?, price = ? WHERE id = ?";
+        try (Connection conn = databaseManager.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, sub.getMemberName());
+            ps.setString(2, sub.getPlanType().name());
+            ps.setDouble(3, sub.getPrice());
+            ps.setInt(4, sub.getId());
+            return ps.executeUpdate() == 1;
+        }
+    }
+
+    /**
+     * Цялата история на посещенията (с името на клиента), най-новите първи.
+     */
+    public List<com.fittrack.model.VisitRecord> findAllVisits() throws SQLException {
+        String sql = "SELECT v.id, v.subscription_id, s.member_name, s.plan_type, v.visited_at "
+                   + "FROM visits v JOIN subscriptions s ON v.subscription_id = s.id "
+                   + "ORDER BY v.visited_at DESC, v.id DESC";
+        List<com.fittrack.model.VisitRecord> result = new ArrayList<>();
+        try (Connection conn = databaseManager.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                result.add(new com.fittrack.model.VisitRecord(
+                        rs.getInt("id"),
+                        rs.getInt("subscription_id"),
+                        rs.getString("member_name"),
+                        PlanType.valueOf(rs.getString("plan_type")),
+                        rs.getTimestamp("visited_at").toLocalDateTime()));
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Статистика по клиент: брой абонаменти, оставащи посещения, общ брой регистрирани посещения.
+     */
+    public List<com.fittrack.model.ClientStats> clientStats() throws SQLException {
+        String sql = "SELECT s.member_name, COUNT(DISTINCT s.id) AS subs, "
+                   + "COALESCE(SUM(s.remaining_visits), 0) AS rem, COUNT(v.id) AS visits "
+                   + "FROM subscriptions s LEFT JOIN visits v ON v.subscription_id = s.id "
+                   + "GROUP BY s.member_name ORDER BY visits DESC, s.member_name";
+        List<com.fittrack.model.ClientStats> result = new ArrayList<>();
+        try (Connection conn = databaseManager.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                result.add(new com.fittrack.model.ClientStats(
+                        rs.getString("member_name"),
+                        rs.getInt("subs"),
+                        rs.getInt("rem"),
+                        rs.getLong("visits")));
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Брой посещения по месец (YYYY-MM) — за отчетите.
+     */
+    public Map<String, Long> visitsPerMonth() throws SQLException {
+        String sql = "SELECT DATE_FORMAT(visited_at, '%Y-%m') AS m, COUNT(*) AS cnt FROM visits GROUP BY m ORDER BY m";
+        Map<String, Long> result = new LinkedHashMap<>();
+        try (Connection conn = databaseManager.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                result.put(rs.getString("m"), rs.getLong("cnt"));
+            }
+        }
+        return result;
+    }
+
     private Subscription mapRow(ResultSet rs) throws SQLException {
         return new Subscription(
                 rs.getInt("id"),

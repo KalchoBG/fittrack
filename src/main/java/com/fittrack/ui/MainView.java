@@ -1,7 +1,9 @@
 package com.fittrack.ui;
 
+import com.fittrack.model.ClientStats;
 import com.fittrack.model.PlanType;
 import com.fittrack.model.Subscription;
+import com.fittrack.model.VisitRecord;
 import com.fittrack.repository.DatabaseManager;
 import com.fittrack.repository.SubscriptionRepository;
 import com.fittrack.service.SubscriptionService;
@@ -41,23 +43,21 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
-import javafx.scene.paint.Color;
-import javafx.scene.shape.Circle;
 
 import java.sql.SQLException;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
 /**
- * Главен изглед на FitTrack — dashboard в тъмна тема:
- * header с търсене, странична навигация, KPI карти, таблица с абонаменти
- * и три диаграми (donut по план, bar по дни от седмицата, area за 30 дни).
+ * Главен изглед на FitTrack — dashboard в тъмна тема с навигация между секции:
+ * Абонаменти (dashboard), Посещения, Клиенти, Отчети, Настройки.
  */
 public class MainView {
 
-    private static final String[] PLAN_COLORS = {"#22C55E", "#38BDF8", "#F59E0B"};
     private static final String[] AVATAR_COLORS = {"#22C55E", "#38BDF8", "#F59E0B", "#A78BFA", "#F472B6", "#34D399"};
     private static final String[] WEEKDAYS = {"Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"};
 
@@ -83,6 +83,12 @@ public class MainView {
     private final BarChart<String, Number> weekBar = new BarChart<>(new CategoryAxis(), new NumberAxis());
     private final AreaChart<String, Number> monthLine = new AreaChart<>(new CategoryAxis(), new NumberAxis());
 
+    // навигация между секции
+    private final StackPane contentStack = new StackPane();
+    private final Map<String, javafx.scene.Node> views = new HashMap<>();
+    private final Map<String, HBox> navItems = new HashMap<>();
+    private String currentView = "Абонаменти";
+
     public MainView(SubscriptionService service) {
         this.service = service;
         this.repository = new SubscriptionRepository(new DatabaseManager());
@@ -99,12 +105,55 @@ public class MainView {
     private void buildLayout() {
         root.setTop(buildHeader());
         root.setLeft(buildSidebar());
-        root.setCenter(buildMainArea());
+        root.setCenter(contentStack);
         root.setPadding(new Insets(0));
+
+        views.put("Абонаменти", buildDashboard());
+        views.put("Посещения", buildVisitsView());
+        views.put("Клиенти", buildClientsView());
+        views.put("Отчети", buildReportsView());
+        views.put("Настройки", buildSettingsView());
+        contentStack.getChildren().addAll(views.values());
+        showView("Абонаменти");
+    }
+
+    private void showView(String name) {
+        currentView = name;
+        views.values().forEach(v -> v.setVisible(false));
+        views.get(name).setVisible(true);
+        navItems.forEach((label, item) -> {
+            item.getStyleClass().remove("nav-item-active");
+            item.getStyleClass().add("nav-item");
+            Label l = (Label) item.getChildren().get(1);
+            l.getStyleClass().remove("nav-label-active");
+            l.getStyleClass().add("nav-label");
+            Label ic = (Label) item.getChildren().get(0);
+            ic.getStyleClass().remove("nav-icon-active");
+            ic.getStyleClass().add("nav-icon");
+        });
+        HBox active = navItems.get(name);
+        if (active != null) {
+            active.getStyleClass().remove("nav-item");
+            active.getStyleClass().add("nav-item-active");
+            Label l = (Label) active.getChildren().get(1);
+            l.getStyleClass().remove("nav-label");
+            l.getStyleClass().add("nav-label-active");
+            Label ic = (Label) active.getChildren().get(0);
+            ic.getStyleClass().remove("nav-icon");
+            ic.getStyleClass().add("nav-icon-active");
+        }
+        if ("Посещения".equals(name)) {
+            refreshVisits();
+        } else if ("Клиенти".equals(name)) {
+            refreshClients();
+        } else if ("Отчети".equals(name)) {
+            refreshReports();
+        } else if ("Абонаменти".equals(name)) {
+            refresh();
+        }
     }
 
     private HBox buildHeader() {
-        // лого
         StackPane logoBox = new StackPane();
         logoBox.getStyleClass().add("logo-box");
         Label logoIcon = new Label("F");
@@ -118,7 +167,6 @@ public class MainView {
         HBox brand = new HBox(10, logoBox, wordmark, dot);
         brand.setAlignment(Pos.CENTER_LEFT);
 
-        // търсене
         TextField search = new TextField();
         search.setPromptText("Търси клиент...");
         search.getStyleClass().add("search-bar");
@@ -152,11 +200,11 @@ public class MainView {
         nav.setPrefWidth(230);
         nav.setPadding(new Insets(20, 14, 20, 14));
 
-        nav.getChildren().add(navItem("Абонаменти", true));
-        nav.getChildren().add(navItem("Посещения", false));
-        nav.getChildren().add(navItem("Клиенти", false));
-        nav.getChildren().add(navItem("Отчети", false));
-        nav.getChildren().add(navItem("Настройки", false));
+        for (String item : new String[]{"Абонаменти", "Посещения", "Клиенти", "Отчети", "Настройки"}) {
+            HBox navItem = navItem(item, "Абонаменти".equals(item));
+            navItems.put(item, navItem);
+            nav.getChildren().add(navItem);
+        }
 
         Region spacer = new Region();
         VBox.setVgrow(spacer, Priority.ALWAYS);
@@ -178,20 +226,17 @@ public class MainView {
         HBox item = new HBox(12, icon, label);
         item.setAlignment(Pos.CENTER_LEFT);
         item.setPadding(new Insets(10, 14, 10, 14));
-        if (active) {
-            item.getStyleClass().add("nav-item-active");
-        } else {
-            item.getStyleClass().add("nav-item");
-            item.setOnMouseClicked(e -> showInfo("FitTrack", "„" + text + "“ е в разработка."));
-        }
+        item.getStyleClass().add(active ? "nav-item-active" : "nav-item");
+        item.setOnMouseClicked(e -> showView(text));
         return item;
     }
 
-    private VBox buildMainArea() {
+    // ==================== DASHBOARD ====================
+
+    private VBox buildDashboard() {
         VBox main = new VBox(18);
         main.setPadding(new Insets(20, 24, 20, 24));
 
-        // greeting
         Label greeting = new Label("Здравей, Иван");
         greeting.getStyleClass().add("greeting");
         Label subtitle = new Label("Ето преглед на залата днес");
@@ -203,7 +248,6 @@ public class MainView {
         HBox.setHgrow(greetingRow.getChildren().get(1), Priority.ALWAYS);
         greetingRow.setAlignment(Pos.CENTER_LEFT);
 
-        // KPI карти
         HBox kpis = new HBox(16,
                 kpiCard("Активни абонаменти", activeCountVal, activeCountBadge, "kpi-green"),
                 kpiCard("Посещения днес", visitsTodayVal, visitsTodayBadge, "kpi-blue"),
@@ -211,13 +255,11 @@ public class MainView {
                 kpiCard("Изтичащи скоро", expiringVal, expiringBadge, "kpi-amber"));
         kpis.getStyleClass().add("kpi-row");
 
-        // централна част: таблица + дясна колона
         VBox tablePanel = buildTablePanel();
         VBox rightCol = buildRightColumn();
         HBox centerRow = new HBox(16, tablePanel, rightCol);
         HBox.setHgrow(tablePanel, Priority.ALWAYS);
 
-        // долна лента: line chart
         VBox bottomPanel = new VBox(8);
         bottomPanel.getStyleClass().add("panel");
         Label bottomTitle = new Label("Посещения през последните 30 дни");
@@ -380,12 +422,14 @@ public class MainView {
                 } else {
                     ContextMenu menu = new ContextMenu();
                     MenuItem visit = new MenuItem("Регистрирай посещение");
+                    MenuItem edit = new MenuItem("Редактирай");
                     MenuItem discount = new MenuItem("Отстъпка...");
                     MenuItem delete = new MenuItem("Изтрий");
                     visit.setOnAction(e -> { table.getSelectionModel().select(s); onVisit(); });
+                    edit.setOnAction(e -> { table.getSelectionModel().select(s); showEditDialog(s); });
                     discount.setOnAction(e -> { table.getSelectionModel().select(s); onDiscount(); });
                     delete.setOnAction(e -> { table.getSelectionModel().select(s); onDelete(); });
-                    menu.getItems().addAll(visit, discount, delete);
+                    menu.getItems().addAll(visit, edit, discount, delete);
                     dots.setOnAction(e -> menu.show(dots, javafx.geometry.Side.BOTTOM, 0, 0));
                     setGraphic(dots);
                 }
@@ -396,7 +440,6 @@ public class MainView {
         table.getColumns().addAll(clientCol, planCol, priceCol, visitsCol, statusCol, actionsCol);
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
 
-        // контекстно меню и при кликване на ред
         table.setRowFactory(tv -> {
             TableRow<Subscription> row = new TableRow<>();
             row.setOnMouseClicked(e -> {
@@ -416,7 +459,6 @@ public class MainView {
         VBox col = new VBox(16);
         col.setPrefWidth(330);
 
-        // donut
         VBox donutPanel = new VBox(8);
         donutPanel.getStyleClass().add("panel");
         Label donutTitle = new Label("Абонаменти по план");
@@ -429,7 +471,6 @@ public class MainView {
         donutStack.getChildren().addAll(planDonut, donutTotal);
         donutPanel.getChildren().addAll(donutTitle, donutStack);
 
-        // bar chart по дни
         VBox barPanel = new VBox(8);
         barPanel.getStyleClass().add("panel");
         Label barTitle = new Label("Посещения по дни");
@@ -442,9 +483,197 @@ public class MainView {
         return col;
     }
 
+    // ==================== ПОСЕЩЕНИЯ ====================
+
+    private final TableView<VisitRecord> visitsTable = new TableView<>();
+    private final ObservableList<VisitRecord> visitsData = FXCollections.observableArrayList();
+
+    private VBox buildVisitsView() {
+        VBox panel = new VBox(10);
+        panel.getStyleClass().add("panel");
+        panel.setPadding(new Insets(20, 24, 20, 24));
+
+        Label title = new Label("История на посещенията");
+        title.getStyleClass().add("panel-title");
+        Label count = new Label();
+        count.getStyleClass().add("subtitle");
+        visitsTable.setItems(visitsData);
+        visitsTable.getStyleClass().add("data-table");
+
+        TableColumn<VisitRecord, Integer> idCol = new TableColumn<>("ID");
+        idCol.setCellValueFactory(c -> new javafx.beans.property.SimpleObjectProperty<>(c.getValue().getId()));
+        idCol.setPrefWidth(60);
+        TableColumn<VisitRecord, String> whoCol = new TableColumn<>("КЛИЕНТ");
+        whoCol.setCellValueFactory(c -> new javafx.beans.property.SimpleObjectProperty<>(c.getValue().getMemberName()));
+        whoCol.setPrefWidth(200);
+        TableColumn<VisitRecord, PlanType> planCol = new TableColumn<>("ПЛАН");
+        planCol.setCellValueFactory(c -> new javafx.beans.property.SimpleObjectProperty<>(c.getValue().getPlanType()));
+        planCol.setCellFactory(col -> new TableCell<>() {
+            @Override
+            protected void updateItem(PlanType plan, boolean empty) {
+                super.updateItem(plan, empty);
+                if (empty || plan == null) {
+                    setGraphic(null);
+                } else {
+                    Label pill = new Label(plan.name());
+                    pill.getStyleClass().add("plan-pill-" + plan.name());
+                    setGraphic(pill);
+                }
+            }
+        });
+        planCol.setPrefWidth(120);
+        TableColumn<VisitRecord, String> whenCol = new TableColumn<>("ДАТА / ЧАС");
+        whenCol.setCellValueFactory(c -> new javafx.beans.property.SimpleObjectProperty<>(
+                c.getValue().getVisitedAt().format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))));
+        whenCol.setPrefWidth(160);
+
+        visitsTable.getColumns().addAll(idCol, whoCol, planCol, whenCol);
+        visitsTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+
+        panel.getChildren().addAll(title, count, visitsTable);
+        VBox.setVgrow(visitsTable, Priority.ALWAYS);
+        this.visitsCountLabel = count;
+        return panel;
+    }
+
+    private Label visitsCountLabel;
+
+    private void refreshVisits() {
+        List<VisitRecord> visits = service.findAllVisits();
+        visitsData.setAll(visits);
+        if (visitsCountLabel != null) {
+            visitsCountLabel.setText("Общо " + visits.size() + " регистрирани посещения");
+        }
+    }
+
+    // ==================== КЛИЕНТИ ====================
+
+    private final TableView<ClientStats> clientsTable = new TableView<>();
+    private final ObservableList<ClientStats> clientsData = FXCollections.observableArrayList();
+
+    private VBox buildClientsView() {
+        VBox panel = new VBox(10);
+        panel.getStyleClass().add("panel");
+        panel.setPadding(new Insets(20, 24, 20, 24));
+
+        Label title = new Label("Клиенти");
+        title.getStyleClass().add("panel-title");
+        clientsTable.setItems(clientsData);
+        clientsTable.getStyleClass().add("data-table");
+
+        TableColumn<ClientStats, String> nameCol = new TableColumn<>("КЛИЕНТ");
+        nameCol.setCellValueFactory(c -> new javafx.beans.property.SimpleObjectProperty<>(c.getValue().getMemberName()));
+        nameCol.setPrefWidth(220);
+        TableColumn<ClientStats, Integer> subsCol = new TableColumn<>("АБОНАМЕНТИ");
+        subsCol.setCellValueFactory(c -> new javafx.beans.property.SimpleObjectProperty<>(c.getValue().getSubscriptionCount()));
+        subsCol.setPrefWidth(120);
+        TableColumn<ClientStats, Integer> remCol = new TableColumn<>("ОСТАВАЩИ ПОСЕЩЕНИЯ");
+        remCol.setCellValueFactory(c -> new javafx.beans.property.SimpleObjectProperty<>(c.getValue().getTotalRemainingVisits()));
+        remCol.setPrefWidth(170);
+        TableColumn<ClientStats, Long> visitsCol = new TableColumn<>("ОБЩО ПОСЕЩЕНИЯ");
+        visitsCol.setCellValueFactory(c -> new javafx.beans.property.SimpleObjectProperty<>(c.getValue().getTotalVisits()));
+        visitsCol.setPrefWidth(150);
+
+        clientsTable.getColumns().addAll(nameCol, subsCol, remCol, visitsCol);
+        clientsTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+
+        panel.getChildren().addAll(title, clientsTable);
+        VBox.setVgrow(clientsTable, Priority.ALWAYS);
+        return panel;
+    }
+
+    private void refreshClients() {
+        clientsData.setAll(service.clientStats());
+    }
+
+    // ==================== ОТЧЕТИ ====================
+
+    private final BarChart<String, Number> monthBar = new BarChart<>(new CategoryAxis(), new NumberAxis());
+    private final Label repTotalSubs = new Label();
+    private final Label repTotalVisits = new Label();
+    private final Label repRevenue = new Label();
+    private final Label repActive = new Label();
+
+    private VBox buildReportsView() {
+        VBox main = new VBox(18);
+        main.setPadding(new Insets(20, 24, 20, 24));
+
+        Label title = new Label("Отчети");
+        title.getStyleClass().add("greeting");
+        main.getChildren().add(title);
+
+        HBox kpis = new HBox(16,
+                kpiCard("Всички абонаменти", repTotalSubs, new Label("общо"), "kpi-blue"),
+                kpiCard("Всички посещения", repTotalVisits, new Label("история"), "kpi-green"),
+                kpiCard("Приходи (активни)", repRevenue, new Label("лв."), "kpi-green"),
+                kpiCard("Активни сега", repActive, new Label("абонамента"), "kpi-amber"));
+
+        VBox chartPanel = new VBox(8);
+        chartPanel.getStyleClass().add("panel");
+        Label chartTitle = new Label("Посещения по месеци");
+        chartTitle.getStyleClass().add("panel-title");
+        monthBar.setPrefHeight(320);
+        monthBar.setLegendVisible(false);
+        chartPanel.getChildren().addAll(chartTitle, monthBar);
+
+        main.getChildren().addAll(kpis, chartPanel);
+        VBox.setVgrow(chartPanel, Priority.ALWAYS);
+        return main;
+    }
+
+    private void refreshReports() {
+        try {
+            repTotalSubs.setText(String.valueOf(allSubscriptions.size()));
+            repTotalVisits.setText(String.valueOf(repository.findAllVisits().size()));
+            repRevenue.setText(String.format("%,.0f", repository.sumActiveRevenue()).replace(',', ' '));
+            repActive.setText(String.valueOf(repository.countActive()));
+
+            monthBar.getData().clear();
+            XYChart.Series<String, Number> series = new XYChart.Series<>();
+            service.visitsPerMonth().forEach((m, cnt) -> series.getData().add(new XYChart.Data<>(m, cnt)));
+            monthBar.getData().add(series);
+        } catch (SQLException e) {
+            showError("Грешка при зареждане на отчетите", e.getMessage());
+        }
+    }
+
+    // ==================== НАСТРОЙКИ ====================
+
+    private VBox buildSettingsView() {
+        VBox panel = new VBox(14);
+        panel.getStyleClass().add("panel");
+        panel.setPadding(new Insets(24));
+        panel.setMaxWidth(560);
+
+        Label title = new Label("Настройки");
+        title.getStyleClass().add("panel-title");
+        Label dbInfo = new Label("База данни: " + repositoryUrl());
+        dbInfo.getStyleClass().add("subtitle");
+        Label appInfo = new Label("FitTrack v1.2.0 — Java 21 + JavaFX + MySQL 8");
+        appInfo.getStyleClass().add("subtitle");
+        Button testConn = new Button("Тествай връзката с базата");
+        testConn.setOnAction(e -> {
+            try {
+                repository.findAll();
+                showInfo("Връзката е OK", "MySQL отговаря на " + repositoryUrl());
+            } catch (Exception ex) {
+                showError("Грешка при връзка", ex.getMessage());
+            }
+        });
+        panel.getChildren().addAll(title, dbInfo, appInfo, testConn);
+        return panel;
+    }
+
+    private String repositoryUrl() {
+        return new DatabaseManager().getUrl();
+    }
+
     // ==================== ДАННИ И ДИАГРАМИ ====================
 
     private void applyFilter(String query) {
+        if (!"Абонаменти".equals(currentView)) {
+            showView("Абонаменти");
+        }
         if (query == null || query.isBlank()) {
             data.setAll(allSubscriptions);
         } else {
@@ -485,7 +714,6 @@ public class MainView {
 
     private void refreshCharts() {
         try {
-            // donut
             planDonut.setData(FXCollections.observableArrayList());
             long total = allSubscriptions.size();
             donutTotal.setText(String.valueOf(total));
@@ -494,18 +722,15 @@ public class MainView {
                 planDonut.getData().add(new PieChart.Data(plan.name() + "  " + pct, count));
             });
 
-            // bar по дни от седмицата
             weekBar.getData().clear();
             XYChart.Series<String, Number> weekSeries = new XYChart.Series<>();
             Map<Integer, Long> perDay = repository.visitsPerWeekday();
-            int todayIdx = LocalDate.now().getDayOfWeek().getValue() - 1; // Пн=0
+            int todayIdx = LocalDate.now().getDayOfWeek().getValue() - 1;
             for (int i = 0; i < 7; i++) {
                 weekSeries.getData().add(new XYChart.Data<>(WEEKDAYS[i], perDay.getOrDefault(i, 0L)));
             }
             weekBar.getData().add(weekSeries);
-            // оцвети днешния ден в зелено
             Platform.runLater(() -> {
-                weekBar.lookupAll(".chart-bar").forEach(n -> n.getStyleClass().add("bar-default"));
                 if (todayIdx >= 0 && todayIdx < weekSeries.getData().size()) {
                     XYChart.Data<String, Number> today = weekSeries.getData().get(todayIdx);
                     Platform.runLater(() -> {
@@ -516,7 +741,6 @@ public class MainView {
                 }
             });
 
-            // area chart за последните 30 дни
             monthLine.getData().clear();
             XYChart.Series<String, Number> lineSeries = new XYChart.Series<>();
             repository.visitsPerDay().forEach((day, count) ->
@@ -536,45 +760,94 @@ public class MainView {
         dialog.getDialogPane().getStyleClass().add("dialog-pane");
         dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
 
-        TextField nameField = new TextField();
-        nameField.setPromptText("Име на клиента");
-        ComboBox<PlanType> planBox = new ComboBox<>(FXCollections.observableArrayList(PlanType.values()));
-        planBox.setPromptText("План");
-        planBox.setMaxWidth(Double.MAX_VALUE);
-        TextField priceField = new TextField();
-        priceField.setPromptText("Цена (лв.)");
-        Spinner<Integer> visitsSpinner = new Spinner<>(new SpinnerValueFactory.IntegerSpinnerValueFactory(0, 1000, 12));
-        visitsSpinner.setEditable(true);
-
-        GridPane grid = new GridPane();
-        grid.setHgap(10);
-        grid.setVgap(10);
-        grid.setPadding(new Insets(16));
-        grid.add(new Label("Клиент"), 0, 0);
-        grid.add(nameField, 1, 0);
-        grid.add(new Label("План"), 0, 1);
-        grid.add(planBox, 1, 1);
-        grid.add(new Label("Цена"), 0, 2);
-        grid.add(priceField, 1, 2);
-        grid.add(new Label("Посещения"), 0, 3);
-        grid.add(visitsSpinner, 1, 3);
-        dialog.getDialogPane().setContent(grid);
+        SubscriptionForm form = new SubscriptionForm(null);
+        dialog.getDialogPane().setContent(form.grid);
 
         dialog.setResultConverter(btn -> {
             if (btn == ButtonType.OK) {
-                double price = Double.parseDouble(priceField.getText().trim().replace(',', '.'));
-                return service.createSubscription(nameField.getText(), planBox.getValue(), price, visitsSpinner.getValue());
+                return service.createSubscription(form.nameField.getText(), form.planBox.getValue(),
+                        form.price(), form.visitsSpinner.getValue());
             }
             return null;
         });
 
-        Optional<Subscription> result = dialog.showAndWait();
-        result.ifPresent(created -> {
-            refresh();
-            showInfo("Абонаментът е записан", "№" + created.getId() + " — " + created.getMemberName());
+        try {
+            Optional<Subscription> result = dialog.showAndWait();
+            result.ifPresent(created -> {
+                refresh();
+                showInfo("Абонаментът е записан", "№" + created.getId() + " — " + created.getMemberName());
+            });
+        } catch (RuntimeException e) {
+            showError("Невалидни данни", e.getMessage());
+        }
+    }
+
+    private void showEditDialog(Subscription sub) {
+        Dialog<Subscription> dialog = new Dialog<>();
+        dialog.setTitle("Редактирай абонамент №" + sub.getId());
+        dialog.setHeaderText("Редакция на " + sub.getMemberName());
+        dialog.getDialogPane().getStyleClass().add("dialog-pane");
+        dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
+
+        SubscriptionForm form = new SubscriptionForm(sub);
+        dialog.getDialogPane().setContent(form.grid);
+
+        dialog.setResultConverter(btn -> {
+            if (btn == ButtonType.OK) {
+                return service.updateSubscription(sub.getId(), form.nameField.getText(),
+                        form.planBox.getValue(), form.price());
+            }
+            return null;
         });
-        if (result.isEmpty() && dialog.getResult() == null && !nameField.getText().isBlank()) {
-            // невалидни данни — сервисът хвърля, показваме грешката
+
+        try {
+            Optional<Subscription> result = dialog.showAndWait();
+            result.ifPresent(updated -> {
+                refresh();
+                showInfo("Запазено", "Абонамент №" + updated.getId() + " е обновен.");
+            });
+        } catch (RuntimeException e) {
+            showError("Невалидни данни", e.getMessage());
+        }
+    }
+
+    /** Форма за създаване/редакция на абонамент. */
+    private static class SubscriptionForm {
+        final GridPane grid = new GridPane();
+        final TextField nameField = new TextField();
+        final ComboBox<PlanType> planBox = new ComboBox<>(FXCollections.observableArrayList(PlanType.values()));
+        final TextField priceField = new TextField();
+        final Spinner<Integer> visitsSpinner = new Spinner<>(new SpinnerValueFactory.IntegerSpinnerValueFactory(0, 1000, 12));
+
+        SubscriptionForm(Subscription sub) {
+            nameField.setPromptText("Име на клиента");
+            planBox.setPromptText("План");
+            planBox.setMaxWidth(Double.MAX_VALUE);
+            priceField.setPromptText("Цена (лв.)");
+            visitsSpinner.setEditable(true);
+            if (sub != null) {
+                nameField.setText(sub.getMemberName());
+                planBox.setValue(sub.getPlanType());
+                priceField.setText(String.format("%.2f", sub.getPrice()));
+                visitsSpinner.getValueFactory().setValue(sub.getRemainingVisits());
+            }
+            grid.setHgap(10);
+            grid.setVgap(10);
+            grid.setPadding(new Insets(16));
+            grid.add(new Label("Клиент"), 0, 0);
+            grid.add(nameField, 1, 0);
+            grid.add(new Label("План"), 0, 1);
+            grid.add(planBox, 1, 1);
+            grid.add(new Label("Цена"), 0, 2);
+            grid.add(priceField, 1, 2);
+            if (sub == null) {
+                grid.add(new Label("Посещения"), 0, 3);
+                grid.add(visitsSpinner, 1, 3);
+            }
+        }
+
+        double price() {
+            return Double.parseDouble(priceField.getText().trim().replace(',', '.'));
         }
     }
 
@@ -631,7 +904,7 @@ public class MainView {
         Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
         confirm.setTitle("Изтриване");
         confirm.setHeaderText("Изтриване на абонамент №" + selected.getId());
-        confirm.setContentText("Сигурен ли си, че искаш да изтрiesz " + selected.getMemberName() + "?");
+        confirm.setContentText("Сигурен ли си, че искаш да изтриеш " + selected.getMemberName() + "?");
         if (confirm.showAndWait().orElse(ButtonType.CANCEL) == ButtonType.OK) {
             try {
                 service.deleteById(selected.getId());

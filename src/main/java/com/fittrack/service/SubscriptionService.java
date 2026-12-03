@@ -91,6 +91,57 @@ public class SubscriptionService {
         return price.multiply(discount).setScale(2, RoundingMode.HALF_UP).doubleValue();
     }
 
+    /**
+     * Обновява име, план и цена на съществуващ абонамент (с валидации).
+     */
+    public Subscription updateSubscription(int id, String memberName, PlanType planType, double price) {
+        Subscription sub = findOrThrow(id);
+        if (memberName == null || memberName.isBlank()) {
+            throw new InvalidSubscriptionException("Името на клиента не може да е празно.");
+        }
+        if (planType == null) {
+            throw new InvalidSubscriptionException("Типът на плана е задължителен.");
+        }
+        if (price <= 0) {
+            throw new InvalidSubscriptionException("Цената трябва да е положително число.");
+        }
+        sub.setMemberName(memberName.trim());
+        sub.setPlanType(planType);
+        sub.setPrice(price);
+        try {
+            if (!repository.update(sub)) {
+                throw new SubscriptionNotFoundException("Абонамент с id=" + id + " не е намерен.");
+            }
+            return sub;
+        } catch (SQLException e) {
+            throw new InvalidSubscriptionException("Грешка при обновяване на базата данни: " + e.getMessage(), e);
+        }
+    }
+
+    public List<com.fittrack.model.VisitRecord> findAllVisits() {
+        try {
+            return repository.findAllVisits();
+        } catch (SQLException e) {
+            throw new InvalidSubscriptionException("Грешка при четене от базата данни: " + e.getMessage(), e);
+        }
+    }
+
+    public List<com.fittrack.model.ClientStats> clientStats() {
+        try {
+            return repository.clientStats();
+        } catch (SQLException e) {
+            throw new InvalidSubscriptionException("Грешка при четене от базата данни: " + e.getMessage(), e);
+        }
+    }
+
+    public java.util.Map<String, Long> visitsPerMonth() {
+        try {
+            return repository.visitsPerMonth();
+        } catch (SQLException e) {
+            throw new InvalidSubscriptionException("Грешка при четене от базата данни: " + e.getMessage(), e);
+        }
+    }
+
     public Optional<Subscription> findById(int id) {
         try {
             return repository.findById(id);

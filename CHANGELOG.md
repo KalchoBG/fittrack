@@ -2,6 +2,14 @@
 
 Всички значими промени по проекта. Формат: [Keep a Changelog](https://keepachangelog.com/), версиите следват SemVer.
 
+## [1.2.0] — 2026-11-27
+### Добавено
+- Навигация между секции в sidebar-а: **Абонаменти** (dashboard), **Посещения** (история от `visits`), **Клиенти** (агрегирана статистика), **Отчети** (KPI + посещения по месеци), **Настройки** (инфо + тест на връзката)
+- Редактиране на абонамент (⋯ → „Редактирай“) — `SubscriptionService.updateSubscription` с валидации и `repository.update(...)`
+- Нови модели `VisitRecord` и `ClientStats`; заявки `findAllVisits()`, `clientStats()`, `visitsPerMonth()`
+- Търсенето в header-а автоматично превключва към изгледа „Абонаменти“
+- Проектът е публикуван в GitHub: github.com/KalchoBG/fittrack
+
 ## [1.1.0] — 2026-11-27
 ### Добавено
 - JavaFX dashboard GUI по mockup (header със търсене, sidebar, 4 KPI карти, таблица с аватари/pills/progress barове, donut + bar + area диаграми)
