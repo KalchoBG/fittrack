@@ -85,9 +85,18 @@ public class MainView {
 
     // навигация между секции
     private final StackPane contentStack = new StackPane();
+    private final VBox toastLayer = new VBox(8);
     private final Map<String, javafx.scene.Node> views = new HashMap<>();
     private final Map<String, HBox> navItems = new HashMap<>();
     private String currentView = "Абонаменти";
+
+    private static final String[] PIE_COLORS = {"#22C55E", "#38BDF8", "#F59E0B"};
+    private static final Map<String, String> NAV_ICONS = Map.of(
+            "Абонаменти", "M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm1 4v2h14V9H5zm0 5v2h9v-2H5z",
+            "Посещения", "M13 3a9 9 0 1 0 8 12.7l-2.1-2.1A6 6 0 1 1 13 6v3l5-4-5-4v2z",
+            "Клиенти", "M8 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zm8 0a3 3 0 1 0 0-6M2 20c0-3.3 2.7-6 6-6s6 2.7 6 6v1H2v-1zm13.5-4.6c2 .7 4.5 2.4 4.5 5.6v1h-5v-1c0-2-.6-3.9-1.7-5.3l2.2-.3z",
+            "Отчети", "M4 20V10h3v10H4zm6.5 0V4h3v16h-3zM17 20v-7h3v7h-3z",
+            "Настройки", "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm9 4a7.9 7.9 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a8 8 0 0 0-2-1.2L16 3h-4l-.4 2.6a8 8 0 0 0-2 1.2l-2.5-1-2 3.4 2 1.6a8 8 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a8 8 0 0 0 2-1.2L12 21h4l.4-2.6a8 8 0 0 0 2-1.2l2.5 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z");
 
     public MainView(SubscriptionService service) {
         this.service = service;
@@ -105,7 +114,12 @@ public class MainView {
     private void buildLayout() {
         root.setTop(buildHeader());
         root.setLeft(buildSidebar());
-        root.setCenter(contentStack);
+        toastLayer.setAlignment(Pos.BOTTOM_RIGHT);
+        toastLayer.setPadding(new Insets(0, 0, 24, 0));
+        toastLayer.setMouseTransparent(true);
+        StackPane overlay = new StackPane(contentStack, toastLayer);
+        StackPane.setAlignment(toastLayer, Pos.BOTTOM_RIGHT);
+        root.setCenter(overlay);
         root.setPadding(new Insets(0));
 
         views.put("Абонаменти", buildDashboard());
@@ -127,9 +141,9 @@ public class MainView {
             Label l = (Label) item.getChildren().get(1);
             l.getStyleClass().remove("nav-label-active");
             l.getStyleClass().add("nav-label");
-            Label ic = (Label) item.getChildren().get(0);
-            ic.getStyleClass().remove("nav-icon-active");
-            ic.getStyleClass().add("nav-icon");
+            javafx.scene.shape.SVGPath ic = (javafx.scene.shape.SVGPath) item.getChildren().get(0);
+            ic.getStyleClass().remove("nav-svg-active");
+            ic.getStyleClass().add("nav-svg");
         });
         HBox active = navItems.get(name);
         if (active != null) {
@@ -138,9 +152,9 @@ public class MainView {
             Label l = (Label) active.getChildren().get(1);
             l.getStyleClass().remove("nav-label");
             l.getStyleClass().add("nav-label-active");
-            Label ic = (Label) active.getChildren().get(0);
-            ic.getStyleClass().remove("nav-icon");
-            ic.getStyleClass().add("nav-icon-active");
+            javafx.scene.shape.SVGPath ic = (javafx.scene.shape.SVGPath) active.getChildren().get(0);
+            ic.getStyleClass().remove("nav-svg");
+            ic.getStyleClass().add("nav-svg-active");
         }
         if ("Посещения".equals(name)) {
             refreshVisits();
@@ -176,6 +190,10 @@ public class MainView {
 
         Label bell = new Label("●");
         bell.getStyleClass().add("header-icon");
+        Label dbDot = new Label("●");
+        dbDot.getStyleClass().add(dbOnline() ? "db-dot-ok" : "db-dot-bad");
+        dbDot.setTooltip(new javafx.scene.control.Tooltip(
+                dbOnline() ? "MySQL връзката е активна" : "Няма връзка с MySQL — стартирай start.bat"));
         StackPane avatar = new StackPane();
         avatar.getStyleClass().add("avatar");
         Label avatarText = new Label("ИП");
@@ -186,7 +204,7 @@ public class MainView {
         StackPane avatarWrap = new StackPane(avatar, onlineDot);
         StackPane.setAlignment(onlineDot, Pos.BOTTOM_RIGHT);
 
-        HBox header = new HBox(24, brand, search, new Region(), bell, avatarWrap);
+        HBox header = new HBox(24, brand, search, new Region(), dbDot, bell, avatarWrap);
         header.getStyleClass().add("header-bar");
         header.setAlignment(Pos.CENTER_LEFT);
         header.setPadding(new Insets(14, 24, 14, 24));
@@ -219,8 +237,9 @@ public class MainView {
     }
 
     private HBox navItem(String text, boolean active) {
-        Label icon = new Label("▪");
-        icon.getStyleClass().add(active ? "nav-icon-active" : "nav-icon");
+        javafx.scene.shape.SVGPath icon = new javafx.scene.shape.SVGPath();
+        icon.setContent(NAV_ICONS.getOrDefault(text, "M4 4h16v16H4z"));
+        icon.getStyleClass().add(active ? "nav-svg-active" : "nav-svg");
         Label label = new Label(text);
         label.getStyleClass().add(active ? "nav-label-active" : "nav-label");
         HBox item = new HBox(12, icon, label);
@@ -308,6 +327,9 @@ public class MainView {
         table.setItems(data);
         table.getSelectionModel().setSelectionMode(SelectionMode.SINGLE);
         table.getStyleClass().add("data-table");
+        Label empty = new Label("Няма намерени абонаменти");
+        empty.getStyleClass().add("empty-label");
+        table.setPlaceholder(empty);
 
         TableColumn<Subscription, Subscription> clientCol = new TableColumn<>("КЛИЕНТ");
         clientCol.setCellValueFactory(c -> new javafx.beans.property.SimpleObjectProperty<>(c.getValue()));
@@ -358,6 +380,7 @@ public class MainView {
             @Override
             protected void updateItem(Double price, boolean empty) {
                 super.updateItem(price, empty);
+                setAlignment(Pos.CENTER_RIGHT);
                 setText(empty || price == null ? null : String.format("%.2f лв.", price));
                 getStyleClass().add("cell-price");
             }
@@ -379,6 +402,7 @@ public class MainView {
             @Override
             protected void updateItem(Integer visits, boolean empty) {
                 super.updateItem(visits, empty);
+                setAlignment(Pos.CENTER_RIGHT);
                 if (empty || visits == null) {
                     setGraphic(null);
                 } else {
@@ -633,7 +657,7 @@ public class MainView {
             service.visitsPerMonth().forEach((m, cnt) -> series.getData().add(new XYChart.Data<>(m, cnt)));
             monthBar.getData().add(series);
         } catch (SQLException e) {
-            showError("Грешка при зареждане на отчетите", e.getMessage());
+            errorToast("Грешка при зареждане на отчетите", e.getMessage());
         }
     }
 
@@ -657,7 +681,7 @@ public class MainView {
                 repository.findAll();
                 showInfo("Връзката е OK", "MySQL отговаря на " + repositoryUrl());
             } catch (Exception ex) {
-                showError("Грешка при връзка", ex.getMessage());
+                errorToast("Грешка при връзка", ex.getMessage());
             }
         });
         panel.getChildren().addAll(title, dbInfo, appInfo, testConn);
@@ -708,7 +732,7 @@ public class MainView {
             expiringVal.setText(String.valueOf(expiring));
             expiringBadge.setText("≤ 3 посещения");
         } catch (SQLException e) {
-            showError("Грешка при зареждане на статистиките", e.getMessage());
+            errorToast("Грешка при зареждане на статистиките", e.getMessage());
         }
     }
 
@@ -717,6 +741,7 @@ public class MainView {
             planDonut.setData(FXCollections.observableArrayList());
             long total = allSubscriptions.size();
             donutTotal.setText(String.valueOf(total));
+            int[] pieIdx = {0};
             repository.planDistribution().forEach((plan, count) -> {
                 String pct = total > 0 ? String.format("%.0f%%", count * 100.0 / total) : "0%";
                 planDonut.getData().add(new PieChart.Data(plan.name() + "  " + pct, count));
@@ -730,24 +755,58 @@ public class MainView {
                 weekSeries.getData().add(new XYChart.Data<>(WEEKDAYS[i], perDay.getOrDefault(i, 0L)));
             }
             weekBar.getData().add(weekSeries);
-            Platform.runLater(() -> {
-                if (todayIdx >= 0 && todayIdx < weekSeries.getData().size()) {
-                    XYChart.Data<String, Number> today = weekSeries.getData().get(todayIdx);
-                    Platform.runLater(() -> {
-                        if (today.getNode() != null) {
-                            today.getNode().setStyle("-fx-bar-fill: #22C55E;");
-                        }
-                    });
-                }
-            });
 
             monthLine.getData().clear();
             XYChart.Series<String, Number> lineSeries = new XYChart.Series<>();
+            DateTimeFormatter dayFmt = DateTimeFormatter.ofPattern("dd.MM");
             repository.visitsPerDay().forEach((day, count) ->
-                    lineSeries.getData().add(new XYChart.Data<>(day.toString(), count)));
+                    lineSeries.getData().add(new XYChart.Data<>(day.format(dayFmt), count)));
             monthLine.getData().add(lineSeries);
+
+            // програмно оцветяване + tooltips (след layout, стабилно при refresh)
+            javafx.animation.PauseTransition paintDelay = new javafx.animation.PauseTransition(javafx.util.Duration.millis(350));
+            paintDelay.setOnFinished(ev -> Platform.runLater(() -> {
+                int i = 0;
+                for (PieChart.Data d : planDonut.getData()) {
+                    String color = PIE_COLORS[i++ % PIE_COLORS.length];
+                    if (d.getNode() != null) {
+                        d.getNode().setStyle("-fx-pie-color: " + color + ";");
+                    }
+                    javafx.scene.control.Tooltip.install(d.getNode(),
+                            new javafx.scene.control.Tooltip(d.getName() + ": " + (long) d.getPieValue()));
+                }
+                weekBar.lookupAll(".chart-bar").forEach(n -> n.setStyle("-fx-bar-fill: #475569;"));
+                if (todayIdx >= 0 && todayIdx < weekSeries.getData().size()) {
+                    XYChart.Data<String, Number> today = weekSeries.getData().get(todayIdx);
+                    if (today.getNode() != null) {
+                        today.getNode().setStyle("-fx-bar-fill: #22C55E;");
+                    }
+                }
+                weekSeries.getData().forEach(d -> {
+                    if (d.getNode() != null) {
+                        javafx.scene.control.Tooltip.install(d.getNode(),
+                                new javafx.scene.control.Tooltip(d.getXValue() + ": " + d.getYValue() + " посещения"));
+                    }
+                });
+                lineSeries.getData().forEach(d -> {
+                    if (d.getNode() != null) {
+                        javafx.scene.control.Tooltip.install(d.getNode(),
+                                new javafx.scene.control.Tooltip(d.getXValue() + ": " + d.getYValue() + " посещения"));
+                    }
+                });
+                monthLine.lookupAll(".chart-series-area-fill")
+                        .forEach(n -> n.setStyle("-fx-fill: rgba(34,197,94,0.18);"));
+                monthLine.lookupAll(".chart-series-area-line")
+                        .forEach(n -> n.setStyle("-fx-stroke: #22C55E; -fx-stroke-width: 2.5px;"));
+                if (lineSeries.getNode() != null) {
+                    lineSeries.getNode().setStyle("-fx-stroke: #22C55E;");
+                }
+                monthLine.lookupAll(".chart-line-symbol")
+                        .forEach(n -> n.setStyle("-fx-background-color: #22C55E, #0B0F19;"));
+            }));
+            paintDelay.play();
         } catch (SQLException e) {
-            showError("Грешка при зареждане на диаграмите", e.getMessage());
+            toast("Грешка при зареждане на диаграмите: " + e.getMessage(), true);
         }
     }
 
@@ -778,7 +837,7 @@ public class MainView {
                 showInfo("Абонаментът е записан", "№" + created.getId() + " — " + created.getMemberName());
             });
         } catch (RuntimeException e) {
-            showError("Невалидни данни", e.getMessage());
+            errorToast("Невалидни данни", e.getMessage());
         }
     }
 
@@ -807,7 +866,7 @@ public class MainView {
                 showInfo("Запазено", "Абонамент №" + updated.getId() + " е обновен.");
             });
         } catch (RuntimeException e) {
-            showError("Невалидни данни", e.getMessage());
+            errorToast("Невалидни данни", e.getMessage());
         }
     }
 
@@ -854,7 +913,7 @@ public class MainView {
     private void onVisit() {
         Subscription selected = table.getSelectionModel().getSelectedItem();
         if (selected == null) {
-            showError("Няма избран запис", "Моля, избери абонамент от таблицата.");
+            errorToast("Няма избран запис", "Моля, избери абонамент от таблицата.");
             return;
         }
         try {
@@ -864,7 +923,7 @@ public class MainView {
                     updated.getMemberName() + " — остават " + updated.getRemainingVisits() + " посещения"
                             + (updated.isActive() ? "." : "; абонаментът е изчерпан."));
         } catch (RuntimeException e) {
-            showError("Посещението не може да се регистрира", e.getMessage());
+            errorToast("Посещението не може да се регистрира", e.getMessage());
             refresh();
         }
     }
@@ -872,7 +931,7 @@ public class MainView {
     private void onDiscount() {
         Subscription selected = table.getSelectionModel().getSelectedItem();
         if (selected == null) {
-            showError("Няма избран запис", "Моля, избери абонамент от таблицата.");
+            errorToast("Няма избран запис", "Моля, избери абонамент от таблицата.");
             return;
         }
         TextInputDialog dialog = new TextInputDialog("20");
@@ -889,16 +948,16 @@ public class MainView {
             showInfo("Цена след отстъпка",
                     String.format("%.2f лв. → %d%% отстъпка → %.2f лв.", selected.getPrice(), percent, discounted));
         } catch (NumberFormatException e) {
-            showError("Невалиден процент", "Въведи цяло число между 0 и 50.");
+            errorToast("Невалиден процент", "Въведи цяло число между 0 и 50.");
         } catch (RuntimeException e) {
-            showError("Грешка при отстъпката", e.getMessage());
+            errorToast("Грешка при отстъпката", e.getMessage());
         }
     }
 
     private void onDelete() {
         Subscription selected = table.getSelectionModel().getSelectedItem();
         if (selected == null) {
-            showError("Няма избран запис", "Моля, избери абонамент от таблицата.");
+            errorToast("Няма избран запис", "Моля, избери абонамент от таблицата.");
             return;
         }
         Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
@@ -911,7 +970,7 @@ public class MainView {
                 refresh();
                 showInfo("Изтрит", "Абонамент №" + selected.getId() + " е изтрит.");
             } catch (RuntimeException e) {
-                showError("Грешка при изтриване", e.getMessage());
+                errorToast("Грешка при изтриване", e.getMessage());
             }
         }
     }
@@ -929,6 +988,38 @@ public class MainView {
         return AVATAR_COLORS[Math.abs(name.hashCode()) % AVATAR_COLORS.length];
     }
 
+    /** Runtime грешки → toast. */
+    private void errorToast(String header, String message) {
+        toast(header + ": " + message, true);
+    }
+
+    /** Неблокиращ toast (snackbar) в долния десен ъгъл. */
+    private void toast(String message, boolean error) {
+        Label t = new Label(message);
+        t.getStyleClass().add(error ? "toast-error" : "toast");
+        t.setWrapText(true);
+        t.setMaxWidth(380);
+        toastLayer.getChildren().add(t);
+        javafx.animation.PauseTransition delay = new javafx.animation.PauseTransition(javafx.util.Duration.seconds(4));
+        delay.setOnFinished(e -> {
+            javafx.animation.FadeTransition fade = new javafx.animation.FadeTransition(javafx.util.Duration.millis(400), t);
+            fade.setFromValue(1.0);
+            fade.setToValue(0.0);
+            fade.setOnFinished(ev -> toastLayer.getChildren().remove(t));
+            fade.play();
+        });
+        delay.play();
+    }
+
+    private boolean dbOnline() {
+        try {
+            repository.findAll();
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     public static void showError(String header, String message) {
         Alert alert = new Alert(Alert.AlertType.ERROR);
         alert.setTitle("FitTrack — грешка");
@@ -938,10 +1029,6 @@ public class MainView {
     }
 
     private void showInfo(String header, String message) {
-        Alert alert = new Alert(Alert.AlertType.INFORMATION);
-        alert.setTitle("FitTrack");
-        alert.setHeaderText(header);
-        alert.setContentText(message);
-        alert.showAndWait();
+        toast(header + " — " + message, false);
     }
 }

@@ -263,6 +263,43 @@
 .combo-box-popup .list-cell:hover { -fx-background-color: rgba(34,197,94,0.2); }
 .spinner .text-field { -fx-background-color: #0B0F19; }
 
+/* ---------- Toast (snackbar) ---------- */
+.toast {
+    -fx-background-color: #1E293B;
+    -fx-text-fill: #F8FAFC;
+    -fx-background-radius: 10;
+    -fx-padding: 12 18 12 18;
+    -fx-border-color: rgba(34,197,94,0.5);
+    -fx-border-radius: 10;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.5), 14, 0.3, 0, 4);
+    -fx-font-size: 13px;
+}
+.toast-error {
+    -fx-background-color: #3B1215;
+    -fx-text-fill: #FECACA;
+    -fx-border-color: rgba(239,68,68,0.6);
+    -fx-background-radius: 10;
+    -fx-padding: 12 18 12 18;
+    -fx-border-radius: 10;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.5), 14, 0.3, 0, 4);
+    -fx-font-size: 13px;
+}
+
+/* ---------- Empty state ---------- */
+.empty-label {
+    -fx-text-fill: #64748B;
+    -fx-font-size: 15px;
+    -fx-padding: 30;
+}
+
+/* ---------- SVG nav icons ---------- */
+.nav-svg { -fx-fill: #64748B; -fx-scale-x: 0.75; -fx-scale-y: 0.75; }
+.nav-svg-active { -fx-fill: #052e16; -fx-scale-x: 0.75; -fx-scale-y: 0.75; }
+
+/* ---------- DB status dot ---------- */
+.db-dot-ok { -fx-text-fill: #22C55E; -fx-font-size: 11px; }
+.db-dot-bad { -fx-text-fill: #EF4444; -fx-font-size: 11px; }
+
 .context-menu {
     -fx-background-color: #1E293B;
     -fx-background-radius: 10;
