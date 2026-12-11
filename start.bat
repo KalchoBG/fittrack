@@ -11,7 +11,7 @@ set "JAVA_HOME=C:\Program Files\Eclipse Adoptium\jdk-21.0.11.10-hotspot"
 powershell -NoProfile -Command "(Test-NetConnection -ComputerName 127.0.0.1 -Port 3306 -WarningAction SilentlyContinue).TcpTestSucceeded" | findstr /C:"True" >nul
 if errorlevel 1 (
     echo [FitTrack] Стартиране на MySQL...
-    start "FitTrack MySQL" /min ""%MYSQL_BIN%\mysqld.exe" --datadir="%DATA%" --port=3306 --bind-address=127.0.0.1 --mysqlx=OFF --log-error="%ROOT%tools\mysql-server.log"
+    start "FitTrack MySQL" /min "%MYSQL_BIN%\mysqld.exe" --datadir="%DATA%" --port=3306 --bind-address=127.0.0.1 --mysqlx=OFF --log-error="%ROOT%tools\mysql-server.log"
     timeout /t 10 /nobreak >nul
 )
 
