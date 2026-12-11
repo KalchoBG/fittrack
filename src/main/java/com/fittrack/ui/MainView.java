@@ -155,8 +155,15 @@ public class MainView {
 
     private void showView(String name) {
         currentView = name;
+        // loading индикатор при превключване
+        javafx.scene.control.ProgressIndicator spinner = new javafx.scene.control.ProgressIndicator();
+        spinner.setPrefSize(48, 48);
+        contentStack.getChildren().add(spinner);
         views.values().forEach(v -> v.setVisible(false));
         views.get(name).setVisible(true);
+        javafx.animation.PauseTransition hide = new javafx.animation.PauseTransition(javafx.util.Duration.millis(450));
+        hide.setOnFinished(e -> contentStack.getChildren().remove(spinner));
+        hide.play();
         navItems.forEach((label, item) -> {
             item.getStyleClass().remove("nav-item-active");
             item.getStyleClass().add("nav-item");
@@ -192,8 +199,9 @@ public class MainView {
     private HBox buildHeader() {
         StackPane logoBox = new StackPane();
         logoBox.getStyleClass().add("logo-box");
-        Label logoIcon = new Label("F");
-        logoIcon.getStyleClass().add("logo-icon");
+        javafx.scene.shape.SVGPath logoIcon = new javafx.scene.shape.SVGPath();
+        logoIcon.setContent("M1 10h2v4H1zM21 10h2v4h-2zM4 8h2v8H4zM18 8h2v8h-2zM6.5 11h11v2h-11z");
+        logoIcon.getStyleClass().add("logo-svg");
         logoBox.getChildren().add(logoIcon);
 
         Label wordmark = new Label("FITTRACK");
@@ -270,6 +278,7 @@ public class MainView {
         item.setPadding(new Insets(10, 14, 10, 14));
         item.getStyleClass().add(active ? "nav-item-active" : "nav-item");
         item.setOnMouseClicked(e -> showView(text));
+        hoverLift(item);
         return item;
     }
 
@@ -323,6 +332,22 @@ public class MainView {
         return main;
     }
 
+    /** Hover „издигане“ с анимация (JavaFX CSS няма transitions). */
+    private static void hoverLift(javafx.scene.Node node) {
+        node.setOnMouseEntered(e -> {
+            javafx.animation.ScaleTransition st = new javafx.animation.ScaleTransition(javafx.util.Duration.millis(120), node);
+            st.setToX(1.03);
+            st.setToY(1.03);
+            st.play();
+        });
+        node.setOnMouseExited(e -> {
+            javafx.animation.ScaleTransition st = new javafx.animation.ScaleTransition(javafx.util.Duration.millis(120), node);
+            st.setToX(1.0);
+            st.setToY(1.0);
+            st.play();
+        });
+    }
+
     private VBox kpiCard(String title, Label value, Label badge, String accentClass) {
         Label titleLbl = new Label(title);
         titleLbl.getStyleClass().add("kpi-title");
@@ -339,6 +364,7 @@ public class MainView {
         card.getStyleClass().add("kpi-card");
         card.setPrefWidth(272);
         card.setMinWidth(240);
+        hoverLift(card);
         return new VBox(card);
     }
 
@@ -704,7 +730,7 @@ public class MainView {
         title.getStyleClass().add("panel-title");
         Label dbInfo = new Label("База данни: " + repositoryUrl());
         dbInfo.getStyleClass().add("subtitle");
-        Label appInfo = new Label("FitTrack v1.2.0 — Java 21 + JavaFX + MySQL 8");
+        Label appInfo = new Label("FitTrack v1.4.0 — Java 21 + JavaFX + MySQL 8");
         appInfo.getStyleClass().add("subtitle");
         Button testConn = new Button("Тествай връзката с базата");
         testConn.setOnAction(e -> {
@@ -715,7 +741,17 @@ public class MainView {
                 errorToast("Грешка при връзка", ex.getMessage());
             }
         });
-        panel.getChildren().addAll(title, dbInfo, appInfo, testConn);
+        javafx.scene.control.CheckBox lightTheme = new javafx.scene.control.CheckBox("Светла тема");
+        lightTheme.getStyleClass().add("theme-toggle");
+        lightTheme.setSelected(root.getStyleClass().contains("light"));
+        lightTheme.setOnAction(e -> {
+            if (lightTheme.isSelected()) {
+                root.getStyleClass().add("light");
+            } else {
+                root.getStyleClass().remove("light");
+            }
+        });
+        panel.getChildren().addAll(title, dbInfo, appInfo, lightTheme, testConn);
         return panel;
     }
 
